@@ -11,7 +11,7 @@ rem then run this to launch the client against it in Chrome.
 set "FLUTTER_BIN=C:\src\flutter\bin\flutter.bat"
 if not exist "%FLUTTER_BIN%" set "FLUTTER_BIN=flutter"
 
-set "PROJECT_DIR=D:\PlantGpt-plantGpt_v1\PlantGpt-plantGpt_v1"
+set "PROJECT_DIR=%~dp0"
 set "API_BASE_URL=http://127.0.0.1:8000"
 
 rem Dev-mode identity headers (see backend/app/modules/auth/service.py) -
