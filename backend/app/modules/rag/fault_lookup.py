@@ -192,7 +192,9 @@ def parse_in_conversation(message: str, history: list[dict]) -> FaultQuery:
     if not query.has_drive:
         last = next((q for q in earlier if q.has_drive), None)
         if last is not None:
-            return replace(query, models=last.models, other_models=last.other_models)
+            # other_models is not carried over: one earlier "what is a GD200?" would block every later
+            # lookup. With no models set, the user gets each drive's card and is asked which one it is.
+            return replace(query, models=last.models)
     elif not query.has_code and not query.symptom and not any(q.models for q in earlier):
         last = next((q for q in earlier if q.has_code), None)
         if last is not None:

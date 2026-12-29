@@ -158,6 +158,14 @@ def test_follow_up_uses_the_latest_drive_the_user_named() -> None:
     assert _lookup("what about type 12?", "GD20 shows UV")[0] == {("GD20", "OL2")}
 
 
+@pytest.mark.parametrize("message,code,models", [("What does OC1 mean?", "OC1", ALL_DRIVES), ("CrCE", "CrCE", {"GD350"})])
+def test_earlier_drive_without_data_does_not_block_later_codes(message: str, code: str, models: set) -> None:
+    # the last drive named has no data, so the older GD20 must not be assumed either
+    cards, notes, _ = _lookup(message, "GD20 shows UV", "what does gd200 mean?")
+    assert cards == _each(code, models)
+    assert "ask which model" in notes
+
+
 def test_drive_listed_only_by_the_assistant_is_not_used() -> None:
     history = [{"role": "assistant", "content": "On GD20 it means VFD overload."}]
     assert parse_in_conversation("What does OL2 mean?", history).models == ()

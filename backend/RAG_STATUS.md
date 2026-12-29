@@ -15,7 +15,8 @@ Phase 1 is complete (all 7 steps). CLAUDE.md is updated but deliberately uncommi
 - Drive memory reads only the USER's messages (last 16 messages); assistant replies list several drives.
 - User answers "which model?" with just a drive: the earlier code is looked up again.
 - Unknown code (OL9): no vector search, so similar cards cannot be passed off as the answer.
-- INVT drive without data (GD300, also plain "GD200"): no cards from other drives; ask if it is a covered one.
+- INVT drive without data (GD300, also plain "GD200") named with the code: no cards from other drives; ask if it is a
+  covered one. Named only in an earlier message: every drive's card is shown and the user is asked which model.
 - Lowercase word-like codes (end, ce...) must be right next to a drive/fault word.
 - UV, PCE, SPI, PIDE, dEu also need context or a message of 5 words or fewer (UV lamp, PCE cement additive).
 - Bare "type N" needs a drive or an adjacent fault word ("type 1 cement").
@@ -35,6 +36,7 @@ Phase 1 is complete (all 7 steps). CLAUDE.md is updated but deliberately uncommi
   to the first answer text, then retries; reasoning is disabled (first word in ~1 s instead of 20-50 s).
 - openrouter/free picks random models of mixed quality. .env pins OPENROUTER_MODEL=nvidia/nemotron-3.5-lightning:free
   (priced $0 in cost/tracker.py). GLM 5.3, Gemma 4 and Intellect 4 free returned 429 when tried.
+- "what does gd200 mean?" earlier in a chat blocked every later code: unsupported drives are no longer carried over.
 - Small models skip conditional rules: rules now come after the cards, and code decides the safety/reviewer-note lines.
 
 ## Known limits
