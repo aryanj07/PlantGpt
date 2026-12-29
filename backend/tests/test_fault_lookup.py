@@ -241,9 +241,14 @@ def test_both_chat_paths_send_the_same_rules_and_card() -> None:
     assert post == stream
     prompt, citations = post
     for expected in ("Use only the cards", "capacitors to discharge", "language of the user", "GD200A fault code bCE",
-                     "Reviewer note (not from the manual)", "Manual page:"):
+                     "Reviewer note (not from the manual)", "Manual page:", "Include each"):
         assert expected in prompt
     assert [c["title"] for c in citations] == ["INVT GD200A Operation Manual V3.1 - fault codes"]
+
+
+def test_card_without_reviewer_note_forbids_writing_one() -> None:
+    prompt, _ = _ask("post", "GD200A OL2", _FakeVectorRAG())
+    assert "do not write one" in prompt and "Begin the answer with this safety warning" in prompt
 
 
 @pytest.mark.parametrize("path", ["post", "stream"])

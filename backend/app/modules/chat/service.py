@@ -21,13 +21,15 @@ from app.modules.router.classifier import Route, classify
 
 logger = logging.getLogger("plantgpt")
 
-_FAULT_RULES = """Answer this INVT drive (VFD) question from the fault cards below, following these rules:
+_FAULT_RULES = """Answer this INVT drive (VFD) question from the fault cards above, following these rules:
 - Use only the cards. Never invent or add causes, fixes, parameters or values, not even from general knowledge or earlier messages.
 - For each fault give: meaning, causes, fixes, related parameters (if the card has any), drive model and manual page.
-- If a code, a drive or the answer is not in the cards, say clearly that it is not in the data.
-- Text marked "Reviewer note" is a reviewer's comment. Present it as a reviewer's note, never as the manual.
-- If any step involves wiring or hardware, first tell the user to switch off the drive, isolate it from the supply, and wait for the capacitors to discharge for the time the drive's manual specifies. The cards do not contain that time, so do not state a number.
+- If a code, a drive or the answer is not in the cards, say clearly that it is not in the data. If a card gives no solution, say the manual gives none and do not suggest any check or fix.
 - Reply in the language of the user's message. Keep fault codes and parameter numbers exactly as written."""
+_SAFETY_WARNING = (
+    "Before any wiring or hardware work, switch off the drive, isolate it from the supply, and wait for the "
+    "capacitors to discharge for the time given in the drive's manual."
+)
 
 
 async def _augment_context(
@@ -97,11 +99,21 @@ def _build_rag_block(chunks: list[RetrievedChunk]) -> str:
 
 
 def _build_fault_block(lookup: FaultLookup) -> str:
-    parts = [_FAULT_RULES]
-    if lookup.notes:
-        parts.append("About this question:\n" + "\n".join(f"- {note}" for note in lookup.notes))
     cards = "\n\n".join(f"[Source: {c.title}]\n{c.text}" for c in lookup.chunks)
-    parts.append("Fault cards:\n\n" + (cards or "(none found)"))
+    parts = ["Fault cards:\n\n" + (cards or "(none found)")]
+    # Rules go last: small models follow the end of a long prompt best.
+    parts.append(_FAULT_RULES)
+    # Decided here, not by the LLM: small models skip conditional rules.
+    notes = list(lookup.notes)
+    if lookup.chunks:
+        notes.append(f"Begin the answer with this safety warning, in the user's language: {_SAFETY_WARNING}")
+        notes.append("Never state a discharge time; the cards do not contain it.")
+        notes.append(
+            'Include each "Reviewer note" from the cards you use, labelled as a reviewer\'s note and not the manual.'
+            if any("Reviewer note" in c.text for c in lookup.chunks)
+            else "These cards have no reviewer note, so do not write one."
+        )
+    parts.append("About this question:\n" + "\n".join(f"- {note}" for note in notes))
     return "\n\n".join(parts)
 
 
