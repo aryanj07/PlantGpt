@@ -18,6 +18,7 @@ uploads server-side yet either, so there's nothing to forward.
 """
 
 import json
+import time
 from collections.abc import AsyncIterator
 
 import httpx
@@ -65,7 +66,8 @@ class OpenRouterAdapter(ProviderAdapter):
         messages.extend({"role": m["role"], "content": m["content"]} for m in history)
         messages.append({"role": "user", "content": user_message})
 
-        body = {"model": model or self._model, "messages": messages}
+        # Hidden reasoning delays the first word by 20-50 s on free models.
+        body = {"model": model or self._model, "messages": messages, "reasoning": {"enabled": False}}
         headers = self._headers()
 
         if stream:
@@ -100,6 +102,9 @@ class OpenRouterAdapter(ProviderAdapter):
         # (empty choices, top-level usage) - standard OpenAI-compatible
         # stream_options, which OpenRouter proxies through.
         stream_body = {**body, "stream": True, "stream_options": {"include_usage": True}}
+        # httpx's timeout restarts on every line, and keep-alives or a model's
+        # hidden reasoning can arrive for minutes without any answer text.
+        first_text_deadline: float | None = time.monotonic() + self._timeout
         try:
             async with self._client.stream(
                 "POST", CHAT_COMPLETIONS_URL, json=stream_body, headers=headers, timeout=self._timeout
@@ -109,6 +114,8 @@ class OpenRouterAdapter(ProviderAdapter):
                     _raise_for_status(response.status_code, detail=error_body.decode(errors="replace")[:300])
 
                 async for line in response.aiter_lines():
+                    if first_text_deadline is not None and time.monotonic() > first_text_deadline:
+                        raise ProviderError(provider="openrouter", detail="request timed out", is_transient=True)
                     if not line.startswith("data:"):
                         continue
                     payload = line[len("data:") :].strip()
@@ -124,6 +131,7 @@ class OpenRouterAdapter(ProviderAdapter):
                         continue
                     delta = (choices[0].get("delta") or {}).get("content")
                     if delta:
+                        first_text_deadline = None
                         yield delta
         except httpx.TimeoutException as exc:
             raise ProviderError(provider="openrouter", detail="request timed out", is_transient=True) from exc

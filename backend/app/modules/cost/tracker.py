@@ -22,6 +22,7 @@ from app.modules.cost.store import ledger
 # $ per 1,000,000 tokens, as (prompt_rate, completion_rate).
 PRICING_USD_PER_1M_TOKENS: dict[str, tuple[float, float]] = {
     "openrouter/free": (0.0, 0.0),
+    "nvidia/nemotron-3.5-lightning:free": (0.0, 0.0),
     "gpt-5": (5.00, 15.00),
     "gpt-5-mini": (0.25, 2.00),
 }

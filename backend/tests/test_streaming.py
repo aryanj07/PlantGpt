@@ -3,6 +3,7 @@ streaming, the Gateway's retry-before-first-chunk semantics, and the actual
 POST .../messages/stream endpoint end to end.
 """
 
+import asyncio
 import json
 
 import httpx
@@ -52,6 +53,25 @@ async def test_openrouter_adapter_streams_deltas() -> None:
     ]
 
     assert chunks == ["Kiln ", "temp ", "is 1450C."]
+
+
+@pytest.mark.anyio
+async def test_openrouter_stream_without_answer_text_times_out() -> None:
+    """Keep-alives and hidden reasoning must not hold a reply open forever."""
+
+    class Thinking(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            while True:
+                await asyncio.sleep(0.01)
+                yield b': OPENROUTER PROCESSING\n\ndata: {"choices":[{"delta":{"reasoning":"hmm"}}]}\n\n'
+
+    adapter = OpenRouterAdapter(
+        api_key="k", model="m", timeout=0.05, client=_client_with(lambda _: httpx.Response(200, stream=Thinking()))
+    )
+    with pytest.raises(ProviderError, match="timed out") as exc_info:
+        async for _ in adapter.send(system_prompt="s", history=[], user_message="hi", model="m", stream=True):
+            pass
+    assert exc_info.value.is_transient
 
 
 @pytest.mark.anyio
