@@ -27,14 +27,22 @@ Phase 1 is complete (all 7 steps). CLAUDE.md is updated but deliberately uncommi
 - .venv/Scripts/python.exe -m alembic upgrade head
 - .venv/Scripts/python.exe -m app.modules.rag.load_fault_codes [tenant_id]
 
+- Run: ../start_plantgpt.bat (one level above the repo) starts database + backend; run_local_backend.bat starts the client.
+
 ## Errors met
 - "GD200A showing OL2" missed OL2 before migration 0004; it is the top hit after.
+- Live reply hung: reasoning chunks and keep-alives kept resetting httpx's timeout. openrouter_adapter.py now allows 30 s
+  to the first answer text, then retries; reasoning is disabled (first word in ~1 s instead of 20-50 s).
+- openrouter/free picks random models of mixed quality. .env pins OPENROUTER_MODEL=nvidia/nemotron-3.5-lightning:free
+  (priced $0 in cost/tracker.py). GLM 5.3, Gemma 4 and Intellect 4 free returned 429 when tried.
+- Small models skip conditional rules: rules now come after the cards, and code decides the safety/reviewer-note lines.
 
 ## Known limits
 - "OL 2" with a space is not an exact match; it falls back to vector search.
 - Symptom search is weak: "low supply voltage" on GD200A does not return UV in the top 5.
 - Follow-ups with no code or fault word ("how do I fix it?") get no cards, only the chat history.
-- Real LLM replies have not been checked.
+- The free model does not always obey: in live checks it added a check to the STO answer, wrote a reviewer note for STo
+  that has none, and answered a Spanish bCE question in English without the safety warning.
 
 ## Next
-- Try real answers in the app. Production database still needs migration 0004 and the card load.
+- Consider a stronger (paid) model for the known limits above. Production database still needs migration 0004 and the card load.
