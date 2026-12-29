@@ -58,7 +58,7 @@ _SLASH_RE = re.compile(
     re.I,
 )
 
-_NOT_A_COUNT = r"(?![\d.])(?!\s*(?:x|times?|seconds?|minutes?|hours?|days?|weeks?|months?|years?)\b)"
+_NOT_A_COUNT = r"(?!\d|\.\d)(?!\s*(?:x|times?|seconds?|minutes?|hours?|days?|weeks?|months?|years?)\b)"
 _NUMBER_WORD = r"(?:\s*(?:no\.?|number|#))?\s*"
 _FAULT_NUMBER_RE = re.compile(
     rf"\b(?:fault|error)(?:\s+(?:code|type))?{_NUMBER_WORD}(\d{{1,2}})\b{_NOT_A_COUNT}", re.I
@@ -72,6 +72,13 @@ _TYPE_IS_FAULT_RE = re.compile(
     rf"|^\W*(?:(?:and|or|what about|how about|what is|what's)\s+)?type{_NUMBER_WORD}\d{{1,2}}\W*$",
     re.I,
 )
+
+# "OL 2" = OL2. "PE 2" is left alone: PE is also protective earth.
+_SPACED_CODE_RE = re.compile(
+    rf"(?<![{_LETTER}0-9-])([O0]UT|[O0][VCLH]|ETH|STL|P-E|[O0]TE|E-?AI)\s+(\d{{1,2}})(?![{_LETTER}0-9]){_NOT_A_COUNT}",
+    re.I,
+)
+_LEADS_TO_CODE = {"about", "does", "show", "shows", "showing"}
 
 # A known family with a number no card has, e.g. OL9.
 _UNKNOWN_FAMILY_RE = re.compile(r"(?:OUT|OV|OC|OL|OH)[\dO]{1,2}")
@@ -118,6 +125,18 @@ def _next_to_context(words: list[str], index: int) -> bool:
     return any(_CONTEXT_WORD_RE.fullmatch(w) for w in (before, after))
 
 
+def _join_spaced_code(match: re.Match, *, shouting: bool) -> str:
+    family, number = match.groups()
+    if family.lower() in ("out", "oh") and (shouting or family not in ("OUt", "OUT", "OH")):
+        # "send out 2 people", "oh 2 drives stopped"
+        before = _TOKEN_RE.findall(match.string[: match.start()])
+        words = [*before, family, *_TOKEN_RE.findall(match.string[match.end() :])]
+        introduced = bool(before) and before[-1].lower() in _LEADS_TO_CODE
+        if not introduced and not _next_to_context(words, len(before)):
+            return match.group(0)
+    return family + number
+
+
 def _match_code(words: list[str], index: int, *, has_context: bool, shouting: bool) -> tuple[str, ...]:
     word = words[index]
     if word == "STo":
@@ -141,10 +160,11 @@ def parse(message: str) -> FaultQuery:
     text = _HYPHENS_RE.sub("-", _URL_RE.sub(" ", message))
     named = [f"GD{m.upper().replace('O', '0')}" for m in _MODEL_RE.findall(text)]
     text = _MODEL_RE.sub(f" {_DRIVE} ", text)
+    shouting = message == message.upper()
+    text = _SPACED_CODE_RE.sub(lambda m: _join_spaced_code(m, shouting=shouting), text)
 
     has_context = _CONTEXT_RE.search(text) is not None
     words = _TOKEN_RE.findall(text)
-    shouting = message == message.upper()
 
     codes: list[str] = []
     unknown: list[str] = []

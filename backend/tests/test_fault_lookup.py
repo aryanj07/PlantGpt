@@ -89,7 +89,16 @@ LOOKUP_CASES = [
     ("GD350-7R5G-4 tripped on OUt1", {("GD350", "OUt1")}),
     ("GD350 EPN fault", {("GD350", "E-PN")}),
     ("GD350 p-e10", {("GD350", "P-E10")}),
+    # a space inside the code
+    ("GD200A showing OL 2.", {("GD200A", "OL2")}),
+    ("gd20 0l 2", {("GD20", "OL2")}),
+    ("GD350 P-E 10", {("GD350", "P-E10")}),
+    ("GD350显示OC 1", {("GD350", "OC1")}),
+    ("gd200a oh 2 fault", {("GD200A", "OH2")}),
+    ("what does oh 1 mean?", _each("OH1")),
+    ("GD20 OUt 1 and OV 3", {("GD20", "OUt1"), ("GD20", "OV3")}),
     # type numbers
+    ("The GD20 has fault 12.", {("GD20", "OL2")}),
     ("GD200A type 12", {("GD200A", "OL2")}),
     ("fault 12 on GD20", {("GD20", "OL2")}),
     ("fault code 12", _each("OL2")),
@@ -131,6 +140,10 @@ NOT_FAULTS = [
     "The fault occurred 3 times and/or the error / warning light came on.",
     "How much PCE superplasticizer should go in this concrete mix design?",
     "How often should the UV lamps in the water treatment unit be replaced?",
+    "Please send out 2 technicians to the kiln.",
+    "Oh 2 conveyors stopped this morning.",
+    "SEND OUT 2 TECHNICIANS",
+    "Connect PE 2 to the earth bar.",
     "Can you tell me the steel grade for this shaft?",
 ]
 
@@ -178,7 +191,7 @@ def test_answering_which_model_brings_back_the_earlier_code() -> None:
     assert ("GD200A", "OL2") not in cards and searches == [("GD200A",)]
 
 
-@pytest.mark.parametrize("message", ["GD200A shows OL9", "What is OL9?", "GD20 fault 99"])
+@pytest.mark.parametrize("message", ["GD200A shows OL9", "GD200A shows OL 9", "What is OL9?", "GD20 fault 99"])
 def test_unknown_code_is_reported_and_never_searched(message: str) -> None:
     cards, notes, searches = _lookup(message)
     assert cards == set() and searches == []

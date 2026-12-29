@@ -19,6 +19,7 @@ Phase 1 is complete (all 7 steps). CLAUDE.md is updated but deliberately uncommi
   covered one. Named only in an earlier message: every drive's card is shown and the user is asked which model.
 - Lowercase word-like codes (end, ce...) must be right next to a drive/fault word.
 - UV, PCE, SPI, PIDE, dEu also need context or a message of 5 words or fewer (UV lamp, PCE cement additive).
+- "OL 2" = OL2 for numbered codes. Lowercase "out 2"/"oh 2" need a drive, fault word or "shows"/"about" beside them; "PE 2" is not joined (protective earth).
 - Bare "type N" needs a drive or an adjacent fault word ("type 1 cement").
 - Lookup failure: the LLM is told to say it is unavailable, not to guess.
 - No card has a capacitor discharge time, so the rules forbid stating a number.
@@ -40,7 +41,6 @@ Phase 1 is complete (all 7 steps). CLAUDE.md is updated but deliberately uncommi
 - Small models skip conditional rules: rules now come after the cards, and code decides the safety/reviewer-note lines.
 
 ## Known limits
-- "OL 2" with a space is not an exact match; it falls back to vector search.
 - Symptom search is weak: "low supply voltage" on GD200A does not return UV in the top 5.
 - Follow-ups with no code or fault word ("how do I fix it?") get no cards, only the chat history.
 - The free model does not always obey: in live checks it added a check to the STO answer, wrote a reviewer note for STo
