@@ -15,10 +15,19 @@ from app.modules.chat.store import Conversation, Message, store
 from app.modules.cost.tracker import BudgetExceededError, CostTracker, get_cost_tracker
 from app.modules.llm_gateway.gateway import HISTORY_LIMIT, SYSTEM_PROMPT, LLMGateway, get_llm_gateway
 from app.modules.mcp.broker import MCPToolBroker, get_mcp_tool_broker
-from app.modules.rag.service import RAGService, RetrievedChunk, get_rag_service
+from app.modules.rag.fault_lookup import is_fault_question
+from app.modules.rag.service import FaultLookup, RAGService, RetrievedChunk, get_rag_service
 from app.modules.router.classifier import Route, classify
 
 logger = logging.getLogger("plantgpt")
+
+_FAULT_RULES = """Answer this INVT drive (VFD) question from the fault cards below, following these rules:
+- Use only the cards. Never invent or add causes, fixes, parameters or values, not even from general knowledge or earlier messages.
+- For each fault give: meaning, causes, fixes, related parameters (if the card has any), drive model and manual page.
+- If a code, a drive or the answer is not in the cards, say clearly that it is not in the data.
+- Text marked "Reviewer note" is a reviewer's comment. Present it as a reviewer's note, never as the manual.
+- If any step involves wiring or hardware, first tell the user to switch off the drive, isolate it from the supply, and wait for the capacitors to discharge for the time the drive's manual specifies. The cards do not contain that time, so do not state a number.
+- Reply in the language of the user's message. Keep fault codes and parameter numbers exactly as written."""
 
 
 async def _augment_context(
@@ -26,6 +35,7 @@ async def _augment_context(
     route: Route,
     tenant_id: str,
     content: str,
+    history: list[dict],
     rag_service: RAGService | None,
     tool_broker: MCPToolBroker | None,
 ) -> tuple[str, list[dict] | None]:
@@ -39,7 +49,18 @@ async def _augment_context(
     blocks: list[str] = []
     citations: list[dict] = []
 
-    if route in (Route.NEEDS_RAG, Route.NEEDS_RAG_AND_TOOL):
+    if route in (Route.NEEDS_RAG, Route.NEEDS_RAG_AND_TOOL) and is_fault_question(content):
+        try:
+            rag = rag_service or get_rag_service()
+            lookup = await rag.lookup_faults(tenant_id=tenant_id, query=content, history=history)
+        except Exception:  # noqa: BLE001 - keep the reply, but don't let the LLM guess at a fault
+            logger.exception("Fault-code lookup failed, telling the user instead of guessing")
+            lookup = FaultLookup(
+                chunks=[], notes=["The fault-code lookup is temporarily unavailable. Say so and suggest trying again."]
+            )
+        blocks.append(_build_fault_block(lookup))
+        citations.extend(_citations_from_chunks(lookup.chunks))
+    elif route in (Route.NEEDS_RAG, Route.NEEDS_RAG_AND_TOOL):
         try:
             rag = rag_service or get_rag_service()
             chunks = await rag.retrieve(tenant_id=tenant_id, query=content)
@@ -73,6 +94,15 @@ def _build_rag_block(chunks: list[RetrievedChunk]) -> str:
         "answer the user's question when relevant, and mention the source "
         "title naturally when you rely on one:\n\n" + excerpts
     )
+
+
+def _build_fault_block(lookup: FaultLookup) -> str:
+    parts = [_FAULT_RULES]
+    if lookup.notes:
+        parts.append("About this question:\n" + "\n".join(f"- {note}" for note in lookup.notes))
+    cards = "\n\n".join(f"[Source: {c.title}]\n{c.text}" for c in lookup.chunks)
+    parts.append("Fault cards:\n\n" + (cards or "(none found)"))
+    return "\n\n".join(parts)
 
 
 def _citations_from_chunks(chunks: list[RetrievedChunk]) -> list[dict]:
@@ -143,7 +173,12 @@ async def post_user_message(
     ][-HISTORY_LIMIT:]
 
     system_prompt, citations = await _augment_context(
-        route=route, tenant_id=tenant_id, content=content, rag_service=rag_service, tool_broker=tool_broker
+        route=route,
+        tenant_id=tenant_id,
+        content=content,
+        history=prior_history,
+        rag_service=rag_service,
+        tool_broker=tool_broker,
     )
 
     gateway = llm_gateway or get_llm_gateway()
@@ -245,7 +280,12 @@ async def stream_assistant_reply(
     ][-HISTORY_LIMIT:]
 
     system_prompt, citations = await _augment_context(
-        route=route, tenant_id=tenant_id, content=content, rag_service=rag_service, tool_broker=tool_broker
+        route=route,
+        tenant_id=tenant_id,
+        content=content,
+        history=prior_history,
+        rag_service=rag_service,
+        tool_broker=tool_broker,
     )
     if citations:
         yield _sse({"type": "citations", "citations": citations})
