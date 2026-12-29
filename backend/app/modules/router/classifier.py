@@ -18,6 +18,8 @@ both the RAG half and the tool half.
 import re
 from enum import Enum
 
+from app.modules.rag.fault_lookup import is_fault_question
+
 
 class Route(str, Enum):
     SIMPLE_CHAT = "SIMPLE_CHAT"
@@ -68,6 +70,11 @@ def classify(query: str) -> Route:
     q = query.lower()
     needs_tool = any(phrase in q for phrase in _TOOL_PHRASES)
     needs_rag = any(phrase in q for phrase in _RAG_PHRASES)
+
+    if is_fault_question(query):
+        needs_rag = True
+        # "drive is down with UV fault" is not a request for a (simulated) sensor reading.
+        needs_tool = needs_tool and classify_tool_kind(query) != ToolKind.SENSOR
 
     if needs_tool and needs_rag:
         return Route.NEEDS_RAG_AND_TOOL
